@@ -27,5 +27,6 @@ void BattleSystem_ExitSubMenu(BattleSystem *battleSys);
 void BattleSystem_HideBattleScreen(BattleSystem *battleSys);
 void BattleSystem_SetupBattleScreen(BattleSystem *battleSys);
 void BattleSystem_LoadFightOverlay(BattleSystem *battleSys, int flags);
+void BattleMain_SetSceneFraming(void);
 
 #endif // POKEPLATINUM_BATTLE_BATTLE_MAIN_H
