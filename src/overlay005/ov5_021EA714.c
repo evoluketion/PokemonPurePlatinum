@@ -36,6 +36,8 @@ FS_EXTERN_OVERLAY(poketch);
 // panel reach the Poketch through the placement.
 static BOOL sPoketchPanelOpen = FALSE;
 
+// Its centerX is for a 4:3 window; a widescreen one moves it out to the
+// window's right edge as it's applied below, off more of the map.
 static const SIM_MainOnlyPlacement sPoketchPanelFraming = {
     .centerX = 0.77f,
     .centerY = 0.765f,
@@ -100,7 +102,10 @@ void FieldSystem_UpdateBottomScreenFraming(FieldSystem *fieldSystem, BOOL player
     SIM_SetMainOnlyPlacement(FALSE, &mainFraming);
 
     if (hasPoketch && playerCanMove && sPoketchPanelOpen) {
-        SIM_SetMainOnlyPlacement(TRUE, &sPoketchPanelFraming);
+        // The same gap to the window's right edge whatever its width.
+        SIM_MainOnlyPlacement poketchFraming = sPoketchPanelFraming;
+        poketchFraming.centerX += SIM_GetMainOnlySideExtent();
+        SIM_SetMainOnlyPlacement(TRUE, &poketchFraming);
     } else {
         SIM_SetMainOnlyPlacement(TRUE, &sBottomScreenHiddenFraming);
     }
