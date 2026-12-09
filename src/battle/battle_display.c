@@ -761,6 +761,11 @@ void BattleDisplay_InitTaskSetCommandSelection(BattleSystem *battleSys, BattlerD
         commandSetData->maxPP[battler] = message->maxPP[battler];
     }
 
+#ifdef SDK_PORT
+    // The battle intro is over once a command is being chosen - see Battle_Main.
+    SIM_Config_prj_SetForce30FpsLogic(FALSE);
+#endif
+
     SysTask_Start(battlerData->taskFuncs.setCommandSelection, commandSetData, 0);
 }
 
