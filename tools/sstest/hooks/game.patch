@@ -82,3 +82,15 @@ index 937da2cd0..bdffc2bba 100644
  
      if (tp.validity == TP_VALIDITY_VALID) {
          gSystem.touchX = tp.x;
+diff --git a/src/battle_anim/battle_anim_system.c b/src/battle_anim/battle_anim_system.c
+--- a/src/battle_anim/battle_anim_system.c
++++ b/src/battle_anim/battle_anim_system.c
+@@ -468,6 +468,8 @@ BOOL BattleAnimSystem_StartMove(BattleAnimSystem *system, MoveAnimation *moveAni
+     system->context->bgTiles = battlerContext->bgTiles;
+ 
+     int moveID = move;
++    // SSTEST-HOOK: SSTEST_ANIM_MOVE=<move ID> plays that move's animation in place of every move's - see tools/sstest/README.md.
++    if (system->context->move != MOVE_NONE && battlerContext->moveArcID == NARC_INDEX_WAZAEFFECT__WE && getenv("SSTEST_ANIM_MOVE")) moveID = atoi(getenv("SSTEST_ANIM_MOVE")); // SSTEST-HOOK
+     if (moveID == MOVE_SECRET_POWER) {
+         int terrainMoveTable[] = {
+             [TERRAIN_PLAIN] = MOVE_MUD_SLAP,

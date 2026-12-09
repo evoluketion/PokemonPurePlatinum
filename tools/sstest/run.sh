@@ -30,6 +30,7 @@ DUMP_EVERY=60    # frames between saved frames
 SSTEST_ENV=()    # SSTEST_* variables driving the input - see the README
 CHEATS=()        # [Cheats] lines for sim_config_prj.ini, e.g. AlwaysHavePoketch=true
 FPS60="${SSTEST_60FPS:-true}"  # 60Fps in sim_config_prj.ini; false runs at the DS's 30 FPS
+WIDESCREEN="${SSTEST_WIDESCREEN:-false}"  # Widescreen in sim_config.ini: 16:9 under main_only
 source "$SSTEST/scenarios/$NAME.sh"
 [ -n "$2" ] && LAYOUT="$2"
 
@@ -67,7 +68,7 @@ if [ -f "$GAME/sim_config.ini" ]; then
 else
     printf "[General]\n" > "$RUN/sim_config.ini"
 fi
-for setting in "ScreenLayout=$LAYOUT" "WindowWidth=0" "WindowHeight=0" "FullScreen=false"; do
+for setting in "ScreenLayout=$LAYOUT" "Widescreen=$WIDESCREEN" "WindowWidth=0" "WindowHeight=0" "FullScreen=false"; do
     key="${setting%%=*}"
     if grep -q "^$key=" "$RUN/sim_config.ini"; then
         sed -i "s/^$key=.*/$setting/" "$RUN/sim_config.ini"
