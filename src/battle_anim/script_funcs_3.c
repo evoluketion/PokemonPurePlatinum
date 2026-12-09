@@ -1121,6 +1121,9 @@ void BattleAnimScriptFunc_ScrollCustomBg(BattleAnimSystem *system)
         0,
         TRUE,
         BattleAnimSystem_GetHeapID(system));
+#ifdef SDK_PORT
+    BattleAnimSystem_RepeatBgSideways(system, BATTLE_BG_BASE);
+#endif
 
     Bg_SetOffset(ctx->common.bgConfig, BATTLE_BG_BASE, BG_OFFSET_UPDATE_SET_X, ctx->x);
     Bg_SetOffset(ctx->common.bgConfig, BATTLE_BG_BASE, BG_OFFSET_UPDATE_SET_Y, ctx->y);
@@ -1301,6 +1304,9 @@ void BattleAnimScriptFunc_MuddyWater(BattleAnimSystem *system)
         0,
         TRUE,
         BattleAnimSystem_GetHeapID(system));
+#ifdef SDK_PORT
+    BattleAnimSystem_RepeatBgSideways(system, BATTLE_BG_BASE);
+#endif
 
     Bg_SetOffset(ctx->common.bgConfig, BATTLE_BG_BASE, BG_OFFSET_UPDATE_SET_X, ctx->x);
     Bg_SetOffset(ctx->common.bgConfig, BATTLE_BG_BASE, BG_OFFSET_UPDATE_SET_Y, ctx->y);

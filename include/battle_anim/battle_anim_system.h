@@ -246,6 +246,9 @@ ParticleSystem *BattleAnimSystem_GetCurrentParticleSystem(BattleAnimSystem *syst
 ParticleSystem *BattleAnimSystem_GetParticleSystem(BattleAnimSystem *system, int index);
 SPLEmitter *BattleAnimSystem_GetEmitter(BattleAnimSystem *system, int index);
 BgConfig *BattleAnimSystem_GetBgConfig(BattleAnimSystem *system);
+#ifdef SDK_PORT
+void BattleAnimSystem_RepeatBgSideways(BattleAnimSystem *system, enum BgLayer bgLayer);
+#endif
 s32 BattleAnimSystem_GetScriptVar(BattleAnimSystem *system, int index);
 ManagedSprite *BattleAnimSystem_GetSprite(BattleAnimSystem *system, int index);
 ManagedSprite *BattleAnimSystem_GetPokemonSprite(BattleAnimSystem *system, int index);
