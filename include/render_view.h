@@ -13,5 +13,8 @@ void InitRenderSurface(NNSG2dRenderSurface *surface,
     NNSG2dRendererInstance *renderer);
 void SetRenderSurfaceViewRect(NNSG2dRenderSurface *surface, NNSG2dViewRect *viewRect);
 BOOL IsObjectInView(const NNSG2dCellData *cellData, const MtxFx32 *objectCoords, const NNSG2dViewRect *viewRect);
+#ifdef SDK_PORT
+BOOL IsObjectInViewWithMargin(const NNSG2dCellData *cellData, const MtxFx32 *objectCoords, const NNSG2dViewRect *viewRect, int marginX);
+#endif
 
 #endif // POKEPLATINUM_RENDER_VIEW_H

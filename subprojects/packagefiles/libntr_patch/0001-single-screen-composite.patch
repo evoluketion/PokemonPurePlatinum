@@ -44,10 +44,10 @@ index 5658147..e86dc69 100644
  void G3SIM_SwapBuffers(u8 depthBufferMode);
  void G3SIM_TexCoord(u32 data);
 diff --git a/include/simulator/sim.h b/include/simulator/sim.h
-index 2eb2a3e..5df7c34 100644
+index 2eb2a3e..3da0ed8 100644
 --- a/include/simulator/sim.h
 +++ b/include/simulator/sim.h
-@@ -78,6 +78,121 @@ const char * SIM_GetLibntrGitHash();
+@@ -78,6 +78,130 @@ const char * SIM_GetLibntrGitHash();
  const char * SIM_GetProjectGitHash();
  SDL_Window * SIM_GetSDLWindow();
  
@@ -104,12 +104,16 @@ index 2eb2a3e..5df7c34 100644
 +// backdrop, or the window's black if the engine has no 3D layer at all. It
 +// does nothing on a 4:3 window.
 +//
-+// wideBgLayers (bit n for BG n) picks text-mode BG layers that, with wide set,
-+// also carry on past the DS screen's edges, drawn from the rest of their
-+// tilemap as the 2D engine would if the screen were wider. Only for layers
-+// whose tilemap really continues - a background that scrolls, or one made
-+// wider than the screen - since a 256-wide map just wraps around and repeats
-+// its other edge. Affine and bitmap layers ignore it.
++// wideLayers (GX_PLANEMASK_BG0-3 and GX_PLANEMASK_OBJ bits) picks the 2D
++// layers that, with wide set, also carry on past the DS screen's edges. A
++// text-mode BG layer is drawn from the rest of its tilemap as the 2D engine
++// would if the screen were wider - only for layers whose tilemap really
++// continues, a background that scrolls or one made wider than the screen,
++// since a 256-wide map just wraps around and repeats its other edge (affine
++// and bitmap layers ignore it). OBJ draws the parts of sprites that hang off
++// the screen's edges, and sprites placed just past them (X 256 up to the
++// margin reads as the right side instead of wrapping to the left) - only for
++// screens that don't park sprites just off screen to hide them.
 +//
 +// stretchTop/stretchBottom (DS screen rows, bottom exclusive) mark a band
 +// holding a box that spans the screen - a message box - to be stretched to a
@@ -132,7 +136,7 @@ index 2eb2a3e..5df7c34 100644
 +    BOOL defringe;
 +    BOOL hidden;
 +    BOOL wide;
-+    u32 wideBgLayers;
++    u32 wideLayers;
 +    s16 stretchTop;
 +    s16 stretchBottom;
 +    s16 stretchCapLeft;
@@ -162,6 +166,11 @@ index 2eb2a3e..5df7c34 100644
 +// and its right edge at 1 + extent, for placing panels against them.
 +float SIM_GetMainOnlySideExtent(void);
 +
++// How many DS pixels past each side of the screen this engine draws sprites
++// this frame (its placement has GX_PLANEMASK_OBJ in wideLayers on a widescreen
++// window), or 0. Sprite culling should keep what lands in that margin.
++int SIM_GetMainOnlyWideObjMargin(BOOL isSub);
++
 +// Restores the default composite: MAIN filling the window as an opaque base,
 +// SUB overlaid on it as a cutout, neither scaled, moved, nor defringed.
 +void SIM_ResetMainOnlyPlacements(void);
@@ -182,29 +191,31 @@ index 0ffc13b..60a7537 100644
  }
  
 diff --git a/libraries/sim/include/sim_g2.h b/libraries/sim/include/sim_g2.h
-index 400cde3..63d74d8 100644
+index 400cde3..cbef5f2 100644
 --- a/libraries/sim/include/sim_g2.h
 +++ b/libraries/sim/include/sim_g2.h
-@@ -4,4 +4,21 @@
+@@ -4,4 +4,23 @@
  void G2SIM_DrawBG( u8 bgNum, u8 bgMode, u8 bg03D, u8 isSub );
  void G2SIM_DrawOBJ( u32 line, u8 isSub, int bgnum );
  void G2SIM_PlotPixel(u8 * screenBuf, u8 r, u8 g, u8 b, u32 x, u32 y, BOOL isSub);
 +
-+// BG layer buffers are wider than the DS screen: SIM_G2_BG_MARGIN columns on
-+// each side hold what a widescreen window shows past the screen's edges (see
-+// SIM_MainOnlyPlacement's wideBgLayers). The DS screen's column 0 sits at
++// BG and OBJ layer buffers are wider than the DS screen: SIM_G2_BG_MARGIN
++// columns on each side hold what a widescreen window shows past the screen's
++// edges (see SIM_MainOnlyPlacement's wideLayers). The DS screen's column 0 sits at
 +// buffer column SIM_G2_BG_MARGIN. 43 covers a 16:9 window's 42.67.
 +#define SIM_G2_BG_MARGIN 43
 +#define SIM_G2_BG_TEX_WIDTH (SIM_NDS_SCREEN_WIDTH + 2 * SIM_G2_BG_MARGIN)
 +#define SIM_G2_BG_BUF_SIZE (4 * SIM_G2_BG_TEX_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2)
 +
-+// G2SIM_PlotPixel for a BG layer buffer: x is a DS screen column, and may run
-+// SIM_G2_BG_MARGIN past either edge.
++// G2SIM_PlotPixel for a BG or OBJ layer buffer: x is a DS screen column, and
++// may run SIM_G2_BG_MARGIN past either edge.
 +void G2SIM_PlotPixelBG(u8 * screenBuf, u8 r, u8 g, u8 b, s32 x, u32 y, BOOL isSub);
 +
-+// How many columns past each edge of the DS screen BG layer bgNum of this
-+// engine should draw this frame: 0 unless the window is widescreen and the
-+// engine's placement is wide with that layer in wideBgLayers.
++// How many columns past each edge of the DS screen BG layer bgNum (0-3), or
++// OBJ (SIM_G2_LAYER_OBJ), of this engine should draw this frame: 0 unless the
++// window is widescreen and the engine's placement is wide with that layer in
++// wideLayers.
++#define SIM_G2_LAYER_OBJ 4
 +int SIM_G2WideBgMargin(BOOL isSub, int bgNum);
  #endif
 \ No newline at end of file
@@ -483,10 +494,10 @@ index e638798..71964a4 100644
  
      // If we have a quad, convert it into 2 triangles
 diff --git a/libraries/sim/src/shaders/g2_fragment.glsl b/libraries/sim/src/shaders/g2_fragment.glsl
-index b652bd5..c05f789 100644
+index b652bd5..0876302 100644
 --- a/libraries/sim/src/shaders/g2_fragment.glsl
 +++ b/libraries/sim/src/shaders/g2_fragment.glsl
-@@ -15,17 +15,92 @@ uniform vec4 backdropColor;
+@@ -15,17 +15,99 @@ uniform vec4 backdropColor;
  uniform int dispcnt;
  uniform int winout;
  uniform int bg0as3d;
@@ -509,10 +520,11 @@ index b652bd5..c05f789 100644
 +uniform float viewScale;
 +uniform float g3Scale;
 +uniform int placeWide;
-+// BG layers (bit n for BG n) drawn past the DS screen's edges, and the layout
-+// of the BG buffers that holds them: bgMargin extra columns on each side of
-+// the screen's 256, bgTexWidth in all (SIM_G2_BG_MARGIN in sim_g2.h).
-+uniform int bgWideMask;
++// Layers drawn past the DS screen's edges (bit n for BG n, bit 4 for OBJ), and
++// the layout of the BG and OBJ buffers that hold them: bgMargin extra columns
++// on each side of the screen's 256, bgTexWidth in all (SIM_G2_BG_MARGIN in
++// sim_g2.h).
++uniform int wideLayerMask;
 +uniform float bgMargin;
 +uniform float bgTexWidth;
 +// A box stretched to the window's width: top row, bottom row (exclusive),
@@ -542,7 +554,7 @@ index b652bd5..c05f789 100644
 +    if(n == 0 && bg0as3d != 0) {
 +        return texture(bgTexture[0], vec2((c.s + stretchShift - 0.5) * g3Scale + 0.5, c.t));
 +    }
-+    if(((bgWideMask >> n) & 1) == 0 && !onScreen2D(c)) {
++    if(((wideLayerMask >> n) & 1) == 0 && !onScreen2D(c)) {
 +        return vec4(0.0);
 +    }
 +    float u = (c.s * 256.0 + bgMargin) / bgTexWidth;
@@ -552,20 +564,26 @@ index b652bd5..c05f789 100644
 +    return texture(bgTexture[n], vec2(u, c.t));
 +}
 +
++// Where c falls in an OBJ buffer, or -1 where OBJ has nothing to draw.
++float objU(vec2 c)
++{
++    if(((wideLayerMask >> 4) & 1) == 0 && !onScreen2D(c)) {
++        return -1.0;
++    }
++    float u = (c.s * 256.0 + bgMargin) / bgTexWidth;
++    return (u < 0.0 || u > 1.0) ? -1.0 : u;
++}
++
 +vec4 objTex(int n, vec2 c)
 +{
-+    if(!onScreen2D(c)) {
-+        return vec4(0.0);
-+    }
-+    return texture(objTexture[n], c);
++    float u = objU(c);
++    return u < 0.0 ? vec4(0.0) : texture(objTexture[n], vec2(u, c.t));
 +}
 +
 +vec4 objWinTex(vec2 c)
 +{
-+    if(!onScreen2D(c)) {
-+        return vec4(0.0);
-+    }
-+    return texture(objWindowTexture, c);
++    float u = objU(c);
++    return u < 0.0 ? vec4(0.0) : texture(objWindowTexture, vec2(u, c.t));
 +}
 +
  void main()
@@ -579,7 +597,7 @@ index b652bd5..c05f789 100644
      if(topScreen == 1) {
          if(fragTexCoord.t < 0.5){
              discard;
-@@ -35,20 +110,82 @@ void main()
+@@ -35,20 +117,82 @@ void main()
              discard;
          }
      }
@@ -641,7 +659,7 @@ index b652bd5..c05f789 100644
 +        // anything to show, so an engine with neither leaves the window's
 +        // black there.
 +        bool has3D = bg0as3d != 0 && ((dispcnt >> 8) & 1) == 1;
-+        if(!onScreen2D(sampleCoord) && !has3D && bgWideMask == 0) {
++        if(!onScreen2D(sampleCoord) && !has3D && wideLayerMask == 0) {
 +            discard;
 +        }
 +    }
@@ -665,7 +683,7 @@ index b652bd5..c05f789 100644
          {
              // Inside the window
              if(((winout >> (bgNum+8)) & 1) == 0) {
-@@ -60,60 +197,91 @@ void main()
+@@ -60,60 +204,91 @@ void main()
                  continue;
              }
          }
@@ -779,7 +797,7 @@ index b652bd5..c05f789 100644
                  color.a = 1.0;
                  currentBgDrawn = bgNum;
              }
-@@ -121,13 +289,65 @@ void main()
+@@ -121,13 +296,65 @@ void main()
      }
      //Draw the remaining objs
      for(int i=3-oamsDrawn; i>=0; i--) {
@@ -848,7 +866,7 @@ index b652bd5..c05f789 100644
      }
      
      if(inMasterBrightMode == 1) {
-@@ -135,6 +355,14 @@ void main()
+@@ -135,6 +362,14 @@ void main()
          color.r = color.r + ((1.0 - color.r) * (inMasterBrightFactor/16.0));
          color.g = color.g + ((1.0 - color.g) * (inMasterBrightFactor/16.0));
          color.b = color.b + ((1.0 - color.b) * (inMasterBrightFactor/16.0));
@@ -932,7 +950,7 @@ index e994013..55d5ae0 100644
      fragTexCoord = vec2(texCoord.x, texCoord.y);
      fragInColor = inColor;
 diff --git a/libraries/sim/src/sim_g2.cpp b/libraries/sim/src/sim_g2.cpp
-index b67717b..5327bb9 100644
+index b67717b..d783795 100644
 --- a/libraries/sim/src/sim_g2.cpp
 +++ b/libraries/sim/src/sim_g2.cpp
 @@ -1,6 +1,7 @@
@@ -943,7 +961,7 @@ index b67717b..5327bb9 100644
  
  #ifdef SDK_TRACY_ENABLE
  #include "tracy/TracyC.h"
-@@ -8,14 +9,14 @@
+@@ -8,25 +9,25 @@
  
  // TODO: Move more of these in here as statics
  extern u8 bgtex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
@@ -955,6 +973,17 @@ index b67717b..5327bb9 100644
 -extern u8 bg1stex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
 -extern u8 bg2stex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
 -extern u8 bg3stex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-
+-extern u8 oam0Tex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-extern u8 oam1Tex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-extern u8 oam2Tex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-extern u8 oam3Tex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-extern u8 oam0sTex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-extern u8 oam1sTex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-extern u8 oam2sTex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-extern u8 oam3sTex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-extern u8 objWindowTex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-extern u8 objWindowsTex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
 +extern u8 bg0tex[SIM_G2_BG_BUF_SIZE];
 +extern u8 bg1tex[SIM_G2_BG_BUF_SIZE];
 +extern u8 bg2tex[SIM_G2_BG_BUF_SIZE];
@@ -963,9 +992,31 @@ index b67717b..5327bb9 100644
 +extern u8 bg1stex[SIM_G2_BG_BUF_SIZE];
 +extern u8 bg2stex[SIM_G2_BG_BUF_SIZE];
 +extern u8 bg3stex[SIM_G2_BG_BUF_SIZE];
++
++extern u8 oam0Tex[SIM_G2_BG_BUF_SIZE];
++extern u8 oam1Tex[SIM_G2_BG_BUF_SIZE];
++extern u8 oam2Tex[SIM_G2_BG_BUF_SIZE];
++extern u8 oam3Tex[SIM_G2_BG_BUF_SIZE];
++extern u8 oam0sTex[SIM_G2_BG_BUF_SIZE];
++extern u8 oam1sTex[SIM_G2_BG_BUF_SIZE];
++extern u8 oam2sTex[SIM_G2_BG_BUF_SIZE];
++extern u8 oam3sTex[SIM_G2_BG_BUF_SIZE];
++extern u8 objWindowTex[SIM_G2_BG_BUF_SIZE];
++extern u8 objWindowsTex[SIM_G2_BG_BUF_SIZE];
  
- extern u8 oam0Tex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
- extern u8 oam1Tex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+ extern u8 s_SIM_DBG_BGenable[4];
+ extern u8 s_SIM_DBG_OAMenable;
+@@ -39,8 +40,8 @@ extern GLuint s_bgTextureId[4];
+ extern GLuint s_objTextureId[5];
+ extern GLint s_bgTexUnits[];
+ 
+-extern u32 OBJLine[2][256];
+-extern u8 OBJWindow[2][256];
++extern u32 OBJLine[2][SIM_G2_BG_TEX_WIDTH];
++extern u8 OBJWindow[2][SIM_G2_BG_TEX_WIDTH];
+ 
+ static u8 *bgTexTable[] = {bg0tex, bg1tex, bg2tex, bg3tex};
+ static u8 *bgsTexTable[] = {bg0stex, bg1stex, bg2stex, bg3stex};
 @@ -239,7 +240,7 @@ void G2SIM_DrawBG(u8 bgNum, u8 bgMode, u8 bg03D, u8 isSub) {
    glActiveTexture(GL_TEXTURE0 + s_bgTexUnits[bgNum]);
    glBindTexture(GL_TEXTURE_2D, s_bgTextureId[bgNum]);
@@ -975,7 +1026,46 @@ index b67717b..5327bb9 100644
                    SIM_NDS_SCREEN_HEIGHT * 2, GL_RGBA, GL_UNSIGNED_BYTE,
                    (void *)bgTexBuf);
  #ifdef SDK_TRACY_ENABLE
-@@ -380,6 +381,26 @@ void G2SIM_PlotPixel(u8 *screenBuf, u8 r, u8 g, u8 b, u32 x, u32 y,
+@@ -247,7 +248,16 @@ void G2SIM_DrawBG(u8 bgNum, u8 bgMode, u8 bg03D, u8 isSub) {
+ #endif
+ }
+ 
++// A sprite's X is 9 bits that wrap: 256 and up are left of the screen. With a
++// margin, X up to the end of the right margin is drawn there instead, as a
++// wider screen would show it (nothing so far right reaches the left margin).
++static s32 SIM_G2DecodeOBJX(u16 attrib1, s32 objMargin) {
++  s32 x = attrib1 & 0x1FF;
++  return x >= 256 + objMargin ? x - 512 : x;
++}
++
+ void G2SIM_DrawOBJ(u32 line, u8 isSub, int bgnum) {
++  s32 objMargin = SIM_G2WideBgMargin(isSub, SIM_G2_LAYER_OBJ);
+   u32 dispcnt;
+   u16 *oam;
+   u8 *pixelBuf;
+@@ -315,8 +325,8 @@ void G2SIM_DrawOBJ(u32 line, u8 isSub, int bgnum) {
+       }
+       ypos = (sprline - ypos) & 0xFF;
+ 
+-      s32 xpos = (s32)(attrib[1] << 23) >> 23;
+-      if (xpos <= -boundwidth) {
++      s32 xpos = SIM_G2DecodeOBJX(attrib[1], objMargin);
++      if (xpos + boundwidth <= -objMargin) {
+         continue;
+       }
+ 
+@@ -339,8 +349,8 @@ void G2SIM_DrawOBJ(u32 line, u8 isSub, int bgnum) {
+       }
+       ypos = (sprline - ypos) & 0xFF;
+ 
+-      s32 xpos = (s32)(attrib[1] << 23) >> 23;
+-      if (xpos <= -width) {
++      s32 xpos = SIM_G2DecodeOBJX(attrib[1], objMargin);
++      if (xpos + width <= -objMargin) {
+         continue;
+       }
+ 
+@@ -380,6 +390,26 @@ void G2SIM_PlotPixel(u8 *screenBuf, u8 r, u8 g, u8 b, u32 x, u32 y,
    screenBufBase[3] = 255;
  }
  
@@ -1002,7 +1092,7 @@ index b67717b..5327bb9 100644
  static void DrawBGLine_Text(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
  #ifdef SDK_TRACY_ENABLE
    TracyCZone(ctx, 1);
-@@ -509,6 +530,12 @@ static void DrawBGLine_Text(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
+@@ -509,6 +539,12 @@ static void DrawBGLine_Text(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
  
    u32 pixelsaddr;
  
@@ -1015,7 +1105,7 @@ index b67717b..5327bb9 100644
    if (bgcnt & 0x0080) {
      // 256 color
      // preload shit as needed
-@@ -539,10 +566,13 @@ static void DrawBGLine_Text(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
+@@ -539,10 +575,13 @@ static void DrawBGLine_Text(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
        lastxpos = xoff;
      }
  
@@ -1031,7 +1121,7 @@ index b67717b..5327bb9 100644
        } else {
          xpos = xoff;
        }
-@@ -616,7 +646,7 @@ static void DrawBGLine_Text(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
+@@ -616,7 +655,7 @@ static void DrawBGLine_Text(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
            u8 g;
            u8 b;
            SIM_u16ToRGB(curpal[color], &r, &g, &b);
@@ -1040,7 +1130,7 @@ index b67717b..5327bb9 100644
          }
        }
  
-@@ -638,10 +668,13 @@ static void DrawBGLine_Text(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
+@@ -638,10 +677,13 @@ static void DrawBGLine_Text(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
        lastxpos = xoff;
      }
  
@@ -1056,7 +1146,7 @@ index b67717b..5327bb9 100644
        } else {
          xpos = xoff;
        }
-@@ -709,7 +742,7 @@ static void DrawBGLine_Text(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
+@@ -709,7 +751,7 @@ static void DrawBGLine_Text(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
          u8 b;
          if (windowPass != 0) {
            SIM_u16ToRGB(curpal[color], &r, &g, &b);
@@ -1065,7 +1155,7 @@ index b67717b..5327bb9 100644
          }
        }
  
-@@ -915,7 +948,7 @@ static void DrawBGLine_Affine(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
+@@ -915,7 +957,7 @@ static void DrawBGLine_Affine(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
            u8 g;
            u8 b;
            SIM_u16ToRGB(pal[color], &r, &g, &b);
@@ -1074,7 +1164,7 @@ index b67717b..5327bb9 100644
          }
        }
      }
-@@ -1131,7 +1164,7 @@ static void DrawBGLine_Extended(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
+@@ -1131,7 +1173,7 @@ static void DrawBGLine_Extended(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
                u8 g;
                u8 b;
                SIM_u16ToRGB(pal[color], &r, &g, &b);
@@ -1083,7 +1173,7 @@ index b67717b..5327bb9 100644
              }
            }
          }
-@@ -1172,7 +1205,7 @@ static void DrawBGLine_Extended(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
+@@ -1172,7 +1214,7 @@ static void DrawBGLine_Extended(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
                u8 g;
                u8 b;
                SIM_u16ToRGB(pal[color], &r, &g, &b);
@@ -1092,7 +1182,7 @@ index b67717b..5327bb9 100644
              }
            }
          }
-@@ -1281,7 +1314,7 @@ static void DrawBGLine_Extended(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
+@@ -1281,7 +1323,7 @@ static void DrawBGLine_Extended(u32 line, u32 bgnum, u8 mosaic, u8 isSub) {
              u8 g;
              u8 b;
              SIM_u16ToRGB(curpal[color], &r, &g, &b);
@@ -1101,6 +1191,70 @@ index b67717b..5327bb9 100644
            }
          }
        }
+@@ -1338,8 +1380,10 @@ static void DrawOBJ_RotScale(u32 num, u32 boundwidth, u32 boundheight,
+ 
+   u32 ytilefactor;
+ 
+-  u32 *objLine = OBJLine[isSub];
+-  u8 *objWindow = OBJWindow[isSub];
++  // Indexed by DS column, which runs objMargin past either edge.
++  u32 *objLine = OBJLine[isSub] + SIM_G2_BG_MARGIN;
++  u8 *objWindow = OBJWindow[isSub] + SIM_G2_BG_MARGIN;
++  s32 objMargin = SIM_G2WideBgMargin(isSub, SIM_G2_LAYER_OBJ);
+ 
+   s32 centerX = boundwidth >> 1;
+   s32 centerY = boundheight >> 1;
+@@ -1349,13 +1393,13 @@ static void DrawOBJ_RotScale(u32 num, u32 boundwidth, u32 boundheight,
+   }
+ 
+   u32 xoff;
+-  if (xpos >= 0) {
++  if (xpos >= -objMargin) {
+     xoff = 0;
+-    if ((xpos + boundwidth) > 256)
+-      boundwidth = 256 - xpos;
++    if ((xpos + (s32)boundwidth) > 256 + objMargin)
++      boundwidth = 256 + objMargin - xpos;
+   } else {
+-    xoff = -xpos;
+-    xpos = 0;
++    xoff = -objMargin - xpos;
++    xpos = -objMargin;
+   }
+ 
+   s16 rotA = (s16)rotparams[0];
+@@ -1553,8 +1597,10 @@ static void DrawOBJ_Normal(u32 num, u32 width, u32 height, s32 xpos, s32 ypos,
+     pixelattr |= 0x100000;
+   }
+ 
+-  u32 *objLine = OBJLine[isSub];
+-  u8 *objWindow = OBJWindow[isSub];
++  // Indexed by DS column, which runs objMargin past either edge.
++  u32 *objLine = OBJLine[isSub] + SIM_G2_BG_MARGIN;
++  u8 *objWindow = OBJWindow[isSub] + SIM_G2_BG_MARGIN;
++  s32 objMargin = SIM_G2WideBgMargin(isSub, SIM_G2_LAYER_OBJ);
+ 
+   if (attrib[1] & 0x2000) {
+     ypos = height - 1 - ypos;
+@@ -1562,13 +1608,13 @@ static void DrawOBJ_Normal(u32 num, u32 width, u32 height, s32 xpos, s32 ypos,
+ 
+   u32 xoff;
+   u32 xend = width;
+-  if (xpos >= 0) {
++  if (xpos >= -objMargin) {
+     xoff = 0;
+-    if ((xpos + xend) > 256)
+-      xend = 256 - xpos;
++    if ((xpos + (s32)xend) > 256 + objMargin)
++      xend = 256 + objMargin - xpos;
+   } else {
+-    xoff = -xpos;
+-    xpos = 0;
++    xoff = -objMargin - xpos;
++    xpos = -objMargin;
+   }
+ 
+   u16 color = 0;
 diff --git a/libraries/sim/src/sim_gui.cpp b/libraries/sim/src/sim_gui.cpp
 index 95b3b71..acc43a0 100644
 --- a/libraries/sim/src/sim_gui.cpp
@@ -1152,7 +1306,7 @@ index 95b3b71..acc43a0 100644
      ImGui_ImplSDL2_NewFrame();
      ImGui::NewFrame();
 diff --git a/libraries/sim/src/sim_gui_config.cpp b/libraries/sim/src/sim_gui_config.cpp
-index 4cc4aa3..ee16384 100644
+index 4cc4aa3..095c6de 100644
 --- a/libraries/sim/src/sim_gui_config.cpp
 +++ b/libraries/sim/src/sim_gui_config.cpp
 @@ -22,7 +22,8 @@ static SIM_config_type * sConfig;
@@ -1198,7 +1352,7 @@ index 4cc4aa3..ee16384 100644
          sConfig->fullScreen = fullScreen;
          if(sConfig->fullScreen) {
              SDL_SetWindowFullscreen(SIM_GetSDLWindow(), SDL_WINDOW_FULLSCREEN_DESKTOP);
-@@ -94,4 +100,108 @@ void AppConfigMain(bool *openState) {
+@@ -94,4 +100,112 @@ void AppConfigMain(bool *openState) {
      }
  }
  
@@ -1261,17 +1415,21 @@ index 4cc4aa3..ee16384 100644
 +        placement.stretchCapRight = (s16)band[3];
 +        changed = true;
 +    }
-+    ImGui::Text("wide BG layers");
-+    for(int bg = 0; bg < 4; bg++) {
++    ImGui::Text("wide layers");
++    for(int bg = 0; bg < 5; bg++) {
 +        char bgLabel[8];
-+        bool bgWide = (placement.wideBgLayers >> bg) & 1;
-+        snprintf(bgLabel, sizeof(bgLabel), "BG%d", bg);
++        bool bgWide = (placement.wideLayers >> bg) & 1;
++        if(bg < 4) {
++            snprintf(bgLabel, sizeof(bgLabel), "BG%d", bg);
++        } else {
++            snprintf(bgLabel, sizeof(bgLabel), "OBJ");
++        }
 +        if(bg > 0) {
 +            ImGui::SameLine();
 +        }
 +        if(ImGui::Checkbox(bgLabel, &bgWide)) {
-+            placement.wideBgLayers = bgWide ? (placement.wideBgLayers | (1u << bg))
-+                                            : (placement.wideBgLayers & ~(1u << bg));
++            placement.wideLayers = bgWide ? (placement.wideLayers | (1u << bg))
++                                          : (placement.wideLayers & ~(1u << bg));
 +            changed = true;
 +        }
 +    }
@@ -1309,7 +1467,7 @@ index 4cc4aa3..ee16384 100644
  }
 \ No newline at end of file
 diff --git a/libraries/sim/src/sim_main.cpp b/libraries/sim/src/sim_main.cpp
-index 6fc7d0e..71f6be3 100644
+index 6fc7d0e..5d5605f 100644
 --- a/libraries/sim/src/sim_main.cpp
 +++ b/libraries/sim/src/sim_main.cpp
 @@ -61,6 +61,19 @@ extern "C" int NitroSpMain(void *arg);
@@ -1342,7 +1500,7 @@ index 6fc7d0e..71f6be3 100644
  static struct timespec s_SIM_lastFrameEnd;
  static u64 sRenderFrameTime;
  static u64 sFullFrameTime;
-@@ -93,14 +109,14 @@ static constexpr auto SteamDeckWidth = 1280;
+@@ -93,28 +109,30 @@ static constexpr auto SteamDeckWidth = 1280;
  static constexpr auto SteamDeckHeight = 800;
  
  u8 bgtex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
@@ -1354,6 +1512,20 @@ index 6fc7d0e..71f6be3 100644
 -u8 bg1stex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
 -u8 bg2stex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
 -u8 bg3stex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-
+-u8 oam0Tex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-u8 oam1Tex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-u8 oam2Tex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-u8 oam3Tex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-u8 oam0sTex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-u8 oam1sTex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-u8 oam2sTex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-u8 oam3sTex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-u8 objWindowTex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-u8 objWindowsTex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
+-
+-u32 OBJLine[2][256];
+-u8 OBJWindow[2][256];
 +u8 bg0tex[SIM_G2_BG_BUF_SIZE];
 +u8 bg1tex[SIM_G2_BG_BUF_SIZE];
 +u8 bg2tex[SIM_G2_BG_BUF_SIZE];
@@ -1362,10 +1534,26 @@ index 6fc7d0e..71f6be3 100644
 +u8 bg1stex[SIM_G2_BG_BUF_SIZE];
 +u8 bg2stex[SIM_G2_BG_BUF_SIZE];
 +u8 bg3stex[SIM_G2_BG_BUF_SIZE];
++
++u8 oam0Tex[SIM_G2_BG_BUF_SIZE];
++u8 oam1Tex[SIM_G2_BG_BUF_SIZE];
++u8 oam2Tex[SIM_G2_BG_BUF_SIZE];
++u8 oam3Tex[SIM_G2_BG_BUF_SIZE];
++u8 oam0sTex[SIM_G2_BG_BUF_SIZE];
++u8 oam1sTex[SIM_G2_BG_BUF_SIZE];
++u8 oam2sTex[SIM_G2_BG_BUF_SIZE];
++u8 oam3sTex[SIM_G2_BG_BUF_SIZE];
++u8 objWindowTex[SIM_G2_BG_BUF_SIZE];
++u8 objWindowsTex[SIM_G2_BG_BUF_SIZE];
++
++// One line of sprites, SIM_G2_BG_MARGIN columns wider than the screen on each
++// side (DS column x at index x + SIM_G2_BG_MARGIN) - see SIM_G2WideBgMargin.
++u32 OBJLine[2][SIM_G2_BG_TEX_WIDTH];
++u8 OBJWindow[2][SIM_G2_BG_TEX_WIDTH];
  
- u8 oam0Tex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
- u8 oam1Tex[4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2];
-@@ -258,6 +274,103 @@ SIM_config_type *SIM_GetConfigPtr() { return &s_SIM_config; }
+ GXVRamTex s_SIM_GXVRamTex;
+ GXVRamTexPltt s_SIM_GXVRamTexPltt;
+@@ -258,6 +276,107 @@ SIM_config_type *SIM_GetConfigPtr() { return &s_SIM_config; }
  
  SDL_Window * SIM_GetSDLWindow() {return window;}
  
@@ -1395,13 +1583,17 @@ index 6fc7d0e..71f6be3 100644
 +  return (1.0f / SIM_WideK() - 1.0f) * 0.5f;
 +}
 +
++int SIM_GetMainOnlyWideObjMargin(BOOL isSub) {
++  return SIM_G2WideBgMargin(isSub, SIM_G2_LAYER_OBJ);
++}
++
 +int SIM_G2WideBgMargin(BOOL isSub, int bgNum) {
 +  float k = SIM_WideK();
 +  const SIM_MainOnlyPlacement *placement =
 +      &s_SIM_mainOnlyPlacement[isSub ? 1 : 0];
 +
 +  if (k == 1.0f || !placement->wide || placement->hidden ||
-+      !((placement->wideBgLayers >> bgNum) & 1)) {
++      !((placement->wideLayers >> bgNum) & 1)) {
 +    return 0;
 +  }
 +
@@ -1469,7 +1661,7 @@ index 6fc7d0e..71f6be3 100644
  static u64 map(u64 x, u64 in_min, u64 in_max, u64 out_min, u64 out_max) {
    return (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min;
  }
-@@ -282,17 +395,29 @@ void GLAPIENTRY MessageCallback(GLenum source, GLenum type, GLuint id,
+@@ -282,17 +401,29 @@ void GLAPIENTRY MessageCallback(GLenum source, GLenum type, GLuint id,
    //           type, severity, message );
  }
  
@@ -1501,7 +1693,7 @@ index 6fc7d0e..71f6be3 100644
        SIM_NDS_SCREEN_HEIGHT * 2 * s_SIM_config.internalResolutionScale);
  }
  
-@@ -348,6 +473,10 @@ void *SIM_RenderInit(void *arg) {
+@@ -348,6 +479,10 @@ void *SIM_RenderInit(void *arg) {
          windowHeight = SIM_NDS_SCREEN_HEIGHT * 2 * 2;
          windowWidth = (SIM_NDS_SCREEN_WIDTH * 2 * 2) + (SIM_NDS_SCREEN_WIDTH * 2);
          break;
@@ -1512,7 +1704,7 @@ index 6fc7d0e..71f6be3 100644
        }
      }
    } else {
-@@ -412,7 +541,7 @@ void *SIM_RenderInit(void *arg) {
+@@ -412,7 +547,7 @@ void *SIM_RenderInit(void *arg) {
      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
  
@@ -1521,10 +1713,20 @@ index 6fc7d0e..71f6be3 100644
                   SIM_NDS_SCREEN_HEIGHT * 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
    }
  
-@@ -482,6 +611,22 @@ void *SIM_RenderInit(void *arg) {
+@@ -428,7 +563,7 @@ void *SIM_RenderInit(void *arg) {
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+ 
+-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, SIM_NDS_SCREEN_WIDTH,
++    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, SIM_G2_BG_TEX_WIDTH,
+                  SIM_NDS_SCREEN_HEIGHT * 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+   }
+ 
+@@ -482,7 +617,23 @@ void *SIM_RenderInit(void *arg) {
  
    GenerateTexture(dummyScreenTextureId, SIM_NDS_SCREEN_WIDTH,
                    SIM_NDS_SCREEN_HEIGHT * 2);
+-  GenerateTexture(objWindowTextureId, SIM_NDS_SCREEN_WIDTH,
 +  {
 +    // Disabled BG layers get rebound to this texture so the shader samples it
 +    // instead and treats them as "not drawn" (alpha <= 0.1). glTexImage2D with
@@ -1541,10 +1743,64 @@ index 6fc7d0e..71f6be3 100644
 +                    dummyZeroData);
 +    free(dummyZeroData);
 +  }
-   GenerateTexture(objWindowTextureId, SIM_NDS_SCREEN_WIDTH,
++  GenerateTexture(objWindowTextureId, SIM_G2_BG_TEX_WIDTH,
                    SIM_NDS_SCREEN_HEIGHT * 2);
  
-@@ -817,6 +962,107 @@ static void DrawEngine(BOOL isSub) {
+   // 3D Framebuffer render texture
+@@ -674,6 +825,7 @@ static void DrawEngine(BOOL isSub) {
+     memset(objWindowTex, 0, sizeof(objWindowTex));
+   }
+ 
++  int objMargin = SIM_G2WideBgMargin(isSub, SIM_G2_LAYER_OBJ);
+   for (int i = 0; i < SIM_NDS_SCREEN_HEIGHT; i++) {
+     for (int bgnum = 0x0C00; bgnum >= 0x0000; bgnum -= 0x0400) {
+       memset(OBJLine, 0, sizeof(OBJLine));
+@@ -703,19 +855,20 @@ static void DrawEngine(BOOL isSub) {
+       u8 g;
+       u8 b;
+       u8 a;
+-      for (int j = 0; j < 256; j++) {
+-        if (OBJLine[isSub][j]) {
+-          u8 colorIdx = OBJLine[isSub][j] & 0xFF;
++      for (int j = -objMargin; j < 256 + objMargin; j++) {
++        u32 objPixel = OBJLine[isSub][j + SIM_G2_BG_MARGIN];
++        if (objPixel) {
++          u8 colorIdx = objPixel & 0xFF;
+           if (colorIdx) {
+             u16 *objPltt =
+                 isSub ? (u16 *)s_HW_DB_OBJ_PLTT : (u16 *)s_HW_OBJ_PLTT;
+             u16 color = objPltt[colorIdx];
+             SIM_u16ToRGB(color, &r, &g, &b);
+-            G2SIM_PlotPixel(pixelBuf, r, g, b, j, i, isSub);
++            G2SIM_PlotPixelBG(pixelBuf, r, g, b, j, i, isSub);
+           }
+         }
+-        if (OBJWindow[isSub][j]) {
+-          G2SIM_PlotPixel(objWindowBuf, 255, 255, 255, j, i, isSub);
++        if (OBJWindow[isSub][j + SIM_G2_BG_MARGIN]) {
++          G2SIM_PlotPixelBG(objWindowBuf, 255, 255, 255, j, i, isSub);
+         }
+       }
+     }
+@@ -758,7 +911,7 @@ static void DrawEngine(BOOL isSub) {
+       oamPixelBuf = NULL;
+       break;
+     }
+-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SIM_NDS_SCREEN_WIDTH,
++    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SIM_G2_BG_TEX_WIDTH,
+                     SIM_NDS_SCREEN_HEIGHT * 2, GL_RGBA, GL_UNSIGNED_BYTE,
+                     (void *)oamPixelBuf);
+   }
+@@ -779,7 +932,7 @@ static void DrawEngine(BOOL isSub) {
+   glActiveTexture(GL_TEXTURE0 + s_objWindowTexUnit);
+   glBindTexture(GL_TEXTURE_2D, objWindowTextureId);
+   u8 *objWindowBuf = isSub ? objWindowsTex : objWindowTex;
+-  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SIM_NDS_SCREEN_WIDTH,
++  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SIM_G2_BG_TEX_WIDTH,
+                   SIM_NDS_SCREEN_HEIGHT * 2, GL_RGBA, GL_UNSIGNED_BYTE,
+                   (void *)objWindowBuf);
+   glProgramUniform1i(
+@@ -817,6 +970,107 @@ static void DrawEngine(BOOL isSub) {
                       glGetUniformLocation(g2shaderProgramID, "bg0as3d"),
                       bg0as3d);
  
@@ -1604,12 +1860,12 @@ index 6fc7d0e..71f6be3 100644
 +                     glGetUniformLocation(g2shaderProgramID, "placeWide"),
 +                     placeWide);
 +
-+  // BG layers that carry on past the DS screen's edges (SIM_G2WideBgMargin),
++  // Layers that carry on past the DS screen's edges (SIM_G2WideBgMargin),
 +  // and where the DS screen sits in their wider buffers.
-+  int bgWideMask = placeWide ? (int)(placement->wideBgLayers & 0xF) : 0;
++  int wideLayerMask = placeWide ? (int)(placement->wideLayers & 0x1F) : 0;
 +  glProgramUniform1i(g2shaderProgramID,
-+                     glGetUniformLocation(g2shaderProgramID, "bgWideMask"),
-+                     bgWideMask);
++                     glGetUniformLocation(g2shaderProgramID, "wideLayerMask"),
++                     wideLayerMask);
 +  glProgramUniform1f(g2shaderProgramID,
 +                     glGetUniformLocation(g2shaderProgramID, "bgMargin"),
 +                     (float)SIM_G2_BG_MARGIN);
@@ -1652,7 +1908,7 @@ index 6fc7d0e..71f6be3 100644
    // Pass master bright info to the shader
    float masterBrightFactor = isSub
                                   ? (float)(s_reg_GXS_DB_MASTER_BRIGHT & 0b11111)
-@@ -969,6 +1215,9 @@ void *SIM_Render(void *arg) {
+@@ -969,6 +1223,9 @@ void *SIM_Render(void *arg) {
      // Unbind 3D Framebuffer
      glBindFramebuffer(GL_FRAMEBUFFER, 0);
      glBindRenderbuffer(GL_RENDERBUFFER, 0);
@@ -1662,7 +1918,7 @@ index 6fc7d0e..71f6be3 100644
      glUseProgram(g2shaderProgramID);
  
      glDisable(GL_DEPTH_TEST);
-@@ -996,6 +1245,9 @@ void *SIM_Render(void *arg) {
+@@ -996,6 +1253,9 @@ void *SIM_Render(void *arg) {
      case SIM_CONFIG_SCREEN_LAYOUT_LARGE:
        aspectRatio = 768.0f / 384.0f;
        break;
@@ -1672,7 +1928,7 @@ index 6fc7d0e..71f6be3 100644
      }
  
      viewWidth = windowWidth;
-@@ -1033,6 +1285,14 @@ void *SIM_Render(void *arg) {
+@@ -1033,6 +1293,14 @@ void *SIM_Render(void *arg) {
          s_TouchPanelCoords[2] = viewX + ((viewWidth / 3) * 2);
          s_TouchPanelCoords[3] = viewY + viewHeight;
          break;
@@ -1687,7 +1943,7 @@ index 6fc7d0e..71f6be3 100644
        }
      } else {
        switch (s_SIM_config.screenLayout) {
-@@ -1055,6 +1315,16 @@ void *SIM_Render(void *arg) {
+@@ -1055,6 +1323,16 @@ void *SIM_Render(void *arg) {
          s_TouchPanelCoords[2] = viewX + viewWidth;
          s_TouchPanelCoords[3] = viewY + viewHeight;
          break;
@@ -1704,7 +1960,7 @@ index 6fc7d0e..71f6be3 100644
        }
      }
  
-@@ -1251,7 +1521,24 @@ void *SIM_Render(void *arg) {
+@@ -1251,7 +1529,24 @@ void *SIM_Render(void *arg) {
      SDL_GetMouseState(&x, &y);
  
      // Convert touch coordinate to DS screen coordinates
@@ -1730,7 +1986,7 @@ index 6fc7d0e..71f6be3 100644
          y >= s_TouchPanelCoords[1] && y <= s_TouchPanelCoords[3]) {
        s_tpData.x = (u16)map(x, s_TouchPanelCoords[0], s_TouchPanelCoords[2], 0,
                              SIM_NDS_SCREEN_WIDTH);
-@@ -1267,28 +1554,32 @@ void *SIM_Render(void *arg) {
+@@ -1267,28 +1562,32 @@ void *SIM_Render(void *arg) {
  
      memset(bgtex, 0,
             sizeof(u8) * 4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2);
@@ -1785,7 +2041,7 @@ index 6fc7d0e..71f6be3 100644
  
      // Run HBlank Interrupt
      OS_IRQTable[OS_IE_H_BLANK - 1]();
-@@ -1311,15 +1602,46 @@ void *SIM_Render(void *arg) {
+@@ -1311,15 +1610,46 @@ void *SIM_Render(void *arg) {
  #ifdef SDK_TRACY_ENABLE
      TracyCZoneEnd(SimRenderZone);
  #endif
@@ -1814,11 +2070,6 @@ index 6fc7d0e..71f6be3 100644
 +        if (remainingNs > marginNs + 1000000) {
 +          SDL_Delay((Uint32)((remainingNs - marginNs - 1000000) / 1000000));
 +        }
-+
-+        if (marginNs == 0) {
-+          for (;;) {
-+            struct timespec spinTime;
-+            s64 spinElapsedNs;
  
 -      // 60 Fps
 -      if (frameNs < 16600000) {
@@ -1826,6 +2077,11 @@ index 6fc7d0e..71f6be3 100644
 -        u64 frameTimeRemainingMs = frameTimeRemaining / 1000000;
 -        if (frameTimeRemainingMs > 1) {
 -          SDL_Delay(frameTimeRemainingMs - 1);
++        if (marginNs == 0) {
++          for (;;) {
++            struct timespec spinTime;
++            s64 spinElapsedNs;
++
 +            clock_gettime(CLOCK_MONOTONIC, &spinTime);
 +            spinElapsedNs =
 +                (((s64)spinTime.tv_sec - (s64)s_SIM_lastFrameEnd.tv_sec) *
@@ -1839,7 +2095,7 @@ index 6fc7d0e..71f6be3 100644
          }
        }
      }
-@@ -1355,14 +1677,32 @@ void *SIM_Render(void *arg) {
+@@ -1355,14 +1685,32 @@ void *SIM_Render(void *arg) {
    glBindFramebuffer(GL_FRAMEBUFFER, g3FrameBuffer);
    glBindRenderbuffer(GL_RENDERBUFFER, g3RenderBufferId);
  

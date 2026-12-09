@@ -363,12 +363,17 @@ renderer in `sim_g2.cpp`, `bgTex`/`stretchBand` in `g2_fragment.glsl`.
   carries on past them. On by default in `SIM_MAIN_ONLY_PLACEMENT_BASE`, off in
   `SIM_MAIN_ONLY_PLACEMENT_OVERLAY` - and off in any placement written out
   field by field, so those stay 4:3 until they opt in.
-- **`wideBgLayers`** (bit n for BG n) picks text-mode BG layers that carry on
-  past the screen's edges, drawn from the rest of their tilemap the way
-  scrolling would show it. BG layer buffers are `SIM_G2_BG_TEX_WIDTH` (342)
-  wide for this, with the screen at column `SIM_G2_BG_MARGIN` (43). Only mark
-  layers whose tilemap really continues - a 512-wide background, one that
-  scrolls - since a 256-wide map wraps and repeats its other edge.
+- **`wideLayers`** (`GX_PLANEMASK_BG0`-`BG3` and `GX_PLANEMASK_OBJ` bits) picks
+  2D layers that carry on past the screen's edges. A text-mode BG layer is
+  drawn from the rest of its tilemap the way scrolling would show it - only
+  mark layers whose tilemap really continues (a 512-wide background, one that
+  scrolls), since a 256-wide map wraps and repeats its other edge. OBJ draws
+  the parts of sprites hanging off the screen's edges and sprites placed just
+  past them (X from 256 to the margin's end reads as the right side rather
+  than wrapping), and the game's sprite culling (`IsObjectInView`) keeps them;
+  only mark it where nothing is hidden by parking it just off screen. BG and
+  OBJ buffers are `SIM_G2_BG_TEX_WIDTH` (342) wide for this, with the screen
+  at column `SIM_G2_BG_MARGIN` (43).
 - **`stretchTop`/`stretchBottom`/`stretchCapLeft`/`stretchCapRight`** stretch
   a screen-wide box (a message box) to the window's width: its end caps move
   out to the window's edges, the gap is filled from the column just inside
@@ -384,8 +389,10 @@ renderer in `sim_g2.cpp`, `bgTex`/`stretchBand` in `g2_fragment.glsl`.
   edge (`centerX += SIM_GetMainOnlySideExtent()`), so on 16:9 it sits clear of
   the map's middle.
 - **Battles:** `BattleMain_SetSceneFraming` marks BG3 (background) and BG2
-  (platforms) wide - both 512-wide tilemaps they slide in from - and stretches
-  the message box (rows 144-191, caps 12 and 22). The move animations' effect
+  wide - 512-wide tilemaps the scene slides in from - and OBJ, so the
+  platforms, trainers and healthboxes slide in from the window's edges rather
+  than appearing at the 4:3 frame's, and stretches the message box (rows
+  144-191, caps 12 and 22). The move animations' effect
   backgrounds (Psychic's waves, Agility's streaks, Muddy Water's mud) are often
   one 256-wide screen loaded into the left half of those tilemaps;
   `BattleAnimSystem_RepeatBgSideways` repeats it into the empty right half on a

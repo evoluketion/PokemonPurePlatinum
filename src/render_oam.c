@@ -28,6 +28,21 @@ static u16 AddAffineToSubOamManager(const MtxFx22 *affineTransform);
 
 static OamManager *sOamManager;
 
+#ifdef SDK_PORT
+#include <simulator/sim.h>
+
+// Sprites a widescreen window shows beside the screen aren't culled.
+static BOOL IsObjectInMainView(const NNSG2dCellData *cellData, const MtxFx32 *objectCoords, const NNSG2dViewRect *viewRect)
+{
+    return IsObjectInViewWithMargin(cellData, objectCoords, viewRect, SIM_GetMainOnlyWideObjMargin(FALSE));
+}
+
+static BOOL IsObjectInSubView(const NNSG2dCellData *cellData, const MtxFx32 *objectCoords, const NNSG2dViewRect *viewRect)
+{
+    return IsObjectInViewWithMargin(cellData, objectCoords, viewRect, SIM_GetMainOnlyWideObjMargin(TRUE));
+}
+#endif
+
 void RenderOam_Init(int mainOamStart, int mainOamCount, int mainAffineOamStart, int mainAffineOamCount, int subOamStart, int subOamCount, int subAffineOamStart, int subAffineOamCount, enum HeapID heapID)
 {
     int trueMainOamStart;
@@ -106,9 +121,17 @@ void RenderOam_InitSurface(NNSG2dRenderSurface *surface, NNSG2dViewRect *viewRec
 {
     GF_ASSERT(sOamManager);
     if (surfaceType == NNS_G2D_SURFACETYPE_MAIN2D) {
+#ifdef SDK_PORT
+        InitRenderSurface(surface, viewRect, AddToMainOamManager, AddAffineToMainOamManager, IsObjectInMainView, surfaceType, renderer);
+#else
         InitRenderSurface(surface, viewRect, AddToMainOamManager, AddAffineToMainOamManager, IsObjectInView, surfaceType, renderer);
+#endif
     } else {
+#ifdef SDK_PORT
+        InitRenderSurface(surface, viewRect, AddToSubOamManager, AddAffineToSubOamManager, IsObjectInSubView, surfaceType, renderer);
+#else
         InitRenderSurface(surface, viewRect, AddToSubOamManager, AddAffineToSubOamManager, IsObjectInView, surfaceType, renderer);
+#endif
     }
 }
 
