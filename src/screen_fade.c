@@ -14,6 +14,10 @@
 #include "sys_task_manager.h"
 #include "system.h"
 
+#ifdef SDK_PORT
+#include "port/sim_config_prj.h"
+#endif
+
 #define LOCAL_TASK_PRIORIITY 1024
 
 enum ScreenFadeOrder {
@@ -157,6 +161,13 @@ void StartScreenFade(enum FadeMode mode, enum FadeType typeMain, enum FadeType t
 void ExecScreenFade(void)
 {
     ScreenFadeManager *manager = &sScreenFadeManager;
+
+#ifdef SDK_PORT
+    if (SIM_Config_prj_IsSkippedLogicTick()) {
+        return;
+    }
+#endif
+
     if (manager->active && TryScreenFade(&manager->screen, &manager->mainScreenFade, &manager->subScreenFade) == TRUE) {
         ResetScreenFadeManager(manager);
     }
