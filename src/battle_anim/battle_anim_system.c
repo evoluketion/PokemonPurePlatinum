@@ -28,6 +28,10 @@
 #include "global/utility.h"
 #include "overlay017/ov17_022413D8.h"
 
+#ifdef SDK_PORT
+#include <simulator/sim.h>
+#endif
+
 #include "bg_window.h"
 #include "graphics.h"
 #include "heap.h"
@@ -2206,6 +2210,55 @@ static BOOL BattleBgSwitch_ShouldBeReversed(BattleBgSwitch *bgSwitch, BattleAnim
     return FALSE;
 }
 
+#ifdef SDK_PORT
+// The effect backgrounds are one 256-pixel-wide screen, loaded into the left
+// half of BG2 or BG3's 512-wide tilemap, which leaves the right half empty. On
+// a widescreen window those layers are drawn past the screen's edges (see
+// BattleMain_SetSceneFraming), so the empty half would show as black bars down
+// the sides - repeat the screen into it instead. The backgrounds are made to
+// tile, since moves scroll them. At 4:3 the tilemap is left as the DS has it.
+void BattleAnimSystem_RepeatBgSideways(BattleAnimSystem *system, enum BgLayer bgLayer)
+{
+    if (BattleAnimSystem_IsContest(system) || SIM_GetMainOnlySideExtent() <= 0.0f) {
+        return;
+    }
+
+    if (bgLayer != BG_LAYER_MAIN_2 && bgLayer != BG_LAYER_MAIN_3) {
+        return;
+    }
+
+    u16 *tilemap = Bg_GetTilemapBuffer(system->bgConfig, bgLayer);
+
+    if (tilemap == NULL) {
+        return;
+    }
+
+    // BG3 is 512x256 - one row of two 32x32-tile blocks. BG2 is 512x512, two rows.
+    int blockRows = bgLayer == BG_LAYER_MAIN_2 ? 2 : 1;
+    BOOL changed = FALSE;
+
+    for (int row = 0; row < blockRows; row++) {
+        u16 *left = tilemap + row * 2 * 32 * 32;
+        u16 *right = left + 32 * 32;
+        BOOL leftUsed = FALSE, rightUsed = FALSE;
+
+        for (int i = 0; i < 32 * 32; i++) {
+            leftUsed |= left[i] != 0;
+            rightUsed |= right[i] != 0;
+        }
+
+        if (leftUsed && !rightUsed) {
+            MI_CpuCopy16(left, right, 32 * 32 * sizeof(u16));
+            changed = TRUE;
+        }
+    }
+
+    if (changed) {
+        Bg_CopyTilemapBufferToVRAM(system->bgConfig, bgLayer);
+    }
+}
+#endif
+
 static void BattleBgSwitch_SetBg(BattleBgSwitch *bgSwitch, BattleAnimSystem *system, enum BgLayer bgLayer, int bgID)
 {
     Graphics_LoadTilesToBgLayer(
@@ -2245,6 +2298,10 @@ static void BattleBgSwitch_SetBg(BattleBgSwitch *bgSwitch, BattleAnimSystem *sys
         0,
         TRUE,
         system->heapID);
+
+#ifdef SDK_PORT
+    BattleAnimSystem_RepeatBgSideways(system, bgLayer);
+#endif
 }
 
 static BOOL BattleBgSwitch_IsFlagSet(int flags, int flag)
