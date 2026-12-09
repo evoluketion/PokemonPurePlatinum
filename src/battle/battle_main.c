@@ -712,15 +712,17 @@ static void BattleMain_FrameSingleScreen(void)
 }
 
 // The battle scene on the main screen, filling the window. On a widescreen
-// one the background and the platforms (BG3 and BG2, 512-wide tilemaps they
-// slide in from) carry on past the screen's edges, and the message box along
-// the bottom (rows 144-191, with the black rows above and below it; its ends
-// are the outer 12 and 22 columns) is stretched out to the window's edges.
+// one the background and BG2 (512-wide tilemaps the scene slides in from, and
+// that move effects scroll) carry on past the screen's edges, as do the
+// sprites - the platforms and trainers sliding in, effects - and the message
+// box along the bottom (rows 144-191, with the black rows above and below it;
+// its ends are the outer 12 and 22 columns) is stretched out to the window's
+// edges.
 void BattleMain_SetSceneFraming(void)
 {
     SIM_MainOnlyPlacement sceneFraming = SIM_MAIN_ONLY_PLACEMENT_BASE;
 
-    sceneFraming.wideBgLayers = (1 << BG_LAYER_MAIN_3) | (1 << BG_LAYER_MAIN_2);
+    sceneFraming.wideLayers = GX_PLANEMASK_BG2 | GX_PLANEMASK_BG3 | GX_PLANEMASK_OBJ;
     sceneFraming.stretchTop = 144;
     sceneFraming.stretchBottom = 192;
     sceneFraming.stretchCapLeft = 12;

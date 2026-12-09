@@ -29,6 +29,15 @@ void SetRenderSurfaceViewRect(NNSG2dRenderSurface *surface, NNSG2dViewRect *view
 }
 
 BOOL IsObjectInView(const NNSG2dCellData *cellData, const MtxFx32 *objectCoords, const NNSG2dViewRect *viewRect)
+#ifdef SDK_PORT
+{
+    return IsObjectInViewWithMargin(cellData, objectCoords, viewRect, 0);
+}
+
+// IsObjectInView, keeping objects up to marginX pixels past the view's left
+// and right edges - what a widescreen window shows beside the screen.
+BOOL IsObjectInViewWithMargin(const NNSG2dCellData *cellData, const MtxFx32 *objectCoords, const NNSG2dViewRect *viewRect, int marginX)
+#endif
 {
     const NNSG2dCellBoundingRectS16 *boundingRect = NNS_G2dGetCellBoundingRect(cellData);
     const fx32 boundingRadius = NNS_G2dGetCellBoundingSphereR(cellData);
@@ -68,5 +77,9 @@ BOOL IsObjectInView(const NNSG2dCellData *cellData, const MtxFx32 *objectCoords,
         minX = tmp;
     }
 
+#ifdef SDK_PORT
+    return maxY > 0 && minY < viewRect->sizeView.y && maxX > -(marginX << FX32_SHIFT) && minX < viewRect->sizeView.x + (marginX << FX32_SHIFT);
+#else
     return maxY > 0 && minY < viewRect->sizeView.y && maxX > 0 && minX < viewRect->sizeView.x;
+#endif
 }
