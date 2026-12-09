@@ -11,6 +11,10 @@
 #include "pokemon_sprite.h"
 #include "sys_task.h"
 
+#ifdef SDK_PORT
+#include "port/sim_config_prj.h"
+#endif
+
 #define NUM_POKEMON_ANIMS         143
 #define NUM_POKEMON_ANIM_COMMANDS 34
 
@@ -73,10 +77,6 @@ static void TransformFunc_LinearBounded(TransformData *transform, PokemonAnim *m
 
 static const PokemonAnimCmd sPokemonAnimCmds[NUM_POKEMON_ANIM_COMMANDS] = {
 #include "data/scripts/pokemon_anim_cmd.h"
-
-#ifdef SDK_PORT
-#include "port/sim_config_prj.h"
-#endif
 };
 
 static const TransformFuncParameters sTransformFuncToParams[] = {
