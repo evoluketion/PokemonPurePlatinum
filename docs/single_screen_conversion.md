@@ -328,6 +328,72 @@ The battle scene (main engine) fills the window; the touch screen's menus
   (`BattleMain_FrameSubMenu`), since they're too dense to shrink and the
   battle is paused behind them.
 
+## Widescreen
+
+`sim_config.ini`'s `Widescreen=true` (also a checkbox in the dev overlay's
+Config panel) makes a `main_only` window 16:9 instead of 4:3. It does nothing
+in the other layouts.
+
+Implementation: `SIM_WideK` and `SIM_G2WideBgMargin` in `sim_main.cpp`,
+`g_G3SIM_wideXScale` in `g3_handler.cpp`, `G2SIM_PlotPixelBG` and the text BG
+renderer in `sim_g2.cpp`, `bgTex`/`stretchBand` in `g2_fragment.glsl`.
+
+### How the picture is widened
+
+- **The 4:3 frame stays in the middle.** The DS's 256 pixels become the middle
+  three quarters of the window's width, and every placement's rects are still
+  measured against that frame - so a screen looks exactly as it does on a 4:3
+  window unless it asks for more.
+- **3D is rendered wider.** The 3D target is 4/3 as wide, and clip-space X of
+  every vertex submitted for drawing (and of the box test, so culling keeps
+  what the sides show) is squeezed by 3/4. DS pixels land exactly where they
+  would in the 4:3 frame; the sides show what the DS would have clipped. The
+  clip matrix the game can read back and the position test are untouched, so
+  anything the game projects to the screen itself still works in DS pixels.
+- **2D stops at the DS screen's edges** unless a layer is marked wide (below).
+  Past the edges an engine with 3D shows its 3D over its backdrop, and one
+  with neither 3D nor a wide layer leaves the window's black (pillarboxing).
+  Translucent 3D there blends with the backdrop, standing in for the 2D layer
+  it would have blended with on screen.
+
+### What a placement controls
+
+- **`wide`** lets the engine draw past the 4:3 frame's left and right edges:
+  the destination rect's horizontal edges are lifted and the source mapping
+  carries on past them. On by default in `SIM_MAIN_ONLY_PLACEMENT_BASE`, off in
+  `SIM_MAIN_ONLY_PLACEMENT_OVERLAY` - and off in any placement written out
+  field by field, so those stay 4:3 until they opt in.
+- **`wideBgLayers`** (bit n for BG n) picks text-mode BG layers that carry on
+  past the screen's edges, drawn from the rest of their tilemap the way
+  scrolling would show it. BG layer buffers are `SIM_G2_BG_TEX_WIDTH` (342)
+  wide for this, with the screen at column `SIM_G2_BG_MARGIN` (43). Only mark
+  layers whose tilemap really continues - a 512-wide background, one that
+  scrolls - since a 256-wide map wraps and repeats its other edge.
+- **`stretchTop`/`stretchBottom`/`stretchCapLeft`/`stretchCapRight`** stretch
+  a screen-wide box (a message box) to the window's width: its end caps move
+  out to the window's edges, the gap is filled from the column just inside
+  the left cap, and the contents stay where they were. 2D only.
+- **`SIM_GetMainOnlySideExtent()`** says how far the window reaches past each
+  side of the frame in placement units (0 at 4:3, 1/6 at 16:9), for pinning a
+  panel to a window edge: the right edge is at `1 + extent`.
+
+### Screens so far
+
+- **Overworld:** the base placement's default `wide` is all it needs - the map
+  and its NPCs are 3D. The Pokétch panel keeps its gap to the window's right
+  edge (`centerX += SIM_GetMainOnlySideExtent()`), so on 16:9 it sits clear of
+  the map's middle.
+- **Battles:** `BattleMain_SetSceneFraming` marks BG3 (background) and BG2
+  (platforms) wide - both 512-wide tilemaps they slide in from - and stretches
+  the message box (rows 144-191, caps 12 and 22). The move animations' effect
+  backgrounds (Psychic's waves, Agility's streaks, Muddy Water's mud) are often
+  one 256-wide screen loaded into the left half of those tilemaps;
+  `BattleAnimSystem_RepeatBgSideways` repeats it into the empty right half on a
+  widescreen window, so they reach the edges instead of leaving black bars.
+- **Title screen, opening's 3D scenes, starter briefcase:** wide 3D with no
+  changes.
+- **Everything else** is pillarboxed: menus and other 2D-only screens.
+
 ## Rolling this out to other screens
 
 For each of the remaining `src/applications/` screens:
