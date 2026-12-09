@@ -703,13 +703,29 @@ static int BattleMain_ExecuteBattlerCommands(ApplicationManager *appMan)
 // left side (BattleSubscreen_FrameSingleScreen).
 static void BattleMain_FrameSingleScreen(void)
 {
-    SIM_MainOnlyPlacement sceneFraming = SIM_MAIN_ONLY_PLACEMENT_BASE;
     SIM_MainOnlyPlacement menuFraming = SIM_MAIN_ONLY_PLACEMENT_OVERLAY;
 
     menuFraming.hidden = TRUE;
 
-    SIM_SetMainOnlyPlacement(FALSE, &sceneFraming);
+    BattleMain_SetSceneFraming();
     SIM_SetMainOnlyPlacement(TRUE, &menuFraming);
+}
+
+// The battle scene on the main screen, filling the window. On a widescreen
+// one the background and the platforms (BG3 and BG2, 512-wide tilemaps they
+// slide in from) carry on past the screen's edges, and the message box along
+// the bottom (rows 144-191, with the black rows above and below it; its ends
+// are the outer 12 and 22 columns) is stretched out to the window's edges.
+void BattleMain_SetSceneFraming(void)
+{
+    SIM_MainOnlyPlacement sceneFraming = SIM_MAIN_ONLY_PLACEMENT_BASE;
+
+    sceneFraming.wideBgLayers = (1 << BG_LAYER_MAIN_3) | (1 << BG_LAYER_MAIN_2);
+    sceneFraming.stretchTop = 144;
+    sceneFraming.stretchBottom = 192;
+    sceneFraming.stretchCapLeft = 12;
+    sceneFraming.stretchCapRight = 22;
+    SIM_SetMainOnlyPlacement(FALSE, &sceneFraming);
 }
 
 // The bag, party and move-learning screens, which take over the bottom screen,

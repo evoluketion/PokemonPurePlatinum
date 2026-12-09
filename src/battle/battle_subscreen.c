@@ -17,6 +17,7 @@
 #include "struct_defs/struct_020127E8.h"
 
 #include "battle/battle_display.h"
+#include "battle/battle_main.h"
 #include "battle/battle_system.h"
 #include "battle/cursor_renderer.h"
 #include "battle/indicator.h"
@@ -1009,10 +1010,9 @@ static void BattleSubscreen_FrameSingleScreen(BattleSubscreen *btlSubscreen, int
         return;
     }
 
-    SIM_MainOnlyPlacement sceneFraming = SIM_MAIN_ONLY_PLACEMENT_BASE;
     SIM_MainOnlyPlacement framing = SIM_MAIN_ONLY_PLACEMENT_OVERLAY;
 
-    SIM_SetMainOnlyPlacement(FALSE, &sceneFraming);
+    BattleMain_SetSceneFraming();
 
     if (menuConfigIndex == 0) {
         framing.hidden = TRUE;
