@@ -28,7 +28,8 @@ sheet of all of them if ImageMagick is installed, and the game's output in
 
 The hooks are two patches in `hooks/`, kept out of the source so they can't
 be committed by accident: `game.patch` adds scripted input to
-`src/system.c`, and `libntr.patch` adds frame dumping to libntr's
+`src/system.c` (and a move-animation override to
+`src/battle_anim/battle_anim_system.c`), and `libntr.patch` adds frame dumping to libntr's
 `sim_main.cpp` (applied to the `subprojects/libntr` checkout, on top of the
 single-screen patch). Every hooked line is marked `SSTEST-HOOK`. A build
 with the hooks plays normally - they only act when these environment
@@ -40,6 +41,7 @@ variables are set:
 | `SSTEST_AUTO_UNTIL=frame` | Stop the `SSTEST_AUTO` presses and `SSTEST_TOUCH` taps at this frame |
 | `SSTEST_KEYS="start:length:mask,..."` | Hold `mask` from frame `start` for `length` frames |
 | `SSTEST_TOUCH="every:offset:x:y[:from:to],..."` | Tap the touch screen at `x,y` periodically |
+| `SSTEST_ANIM_MOVE=id` | Play move `id`'s animation for every move used in battle (the move itself is unchanged) - see `scenarios/move-anim.sh` |
 | `SSTEST_DUMP=N` | Save every Nth frame |
 | `SSTEST_DUMP_DIR=dir` | Where to save frames (default `dump`) |
 
@@ -70,6 +72,21 @@ it `SSTEST_RUN_SUFFIX` so the two runs land in separate folders:
 
 ```sh
 SSTEST_60FPS=false SSTEST_RUN_SUFFIX=-30fps tools/sstest/run.sh battle-transition
+```
+
+To check a screen at 16:9, run a scenario with `SSTEST_WIDESCREEN=true` (the
+default is `false`, the DS's 4:3). It only applies under `main_only`:
+
+```sh
+SSTEST_WIDESCREEN=true tools/sstest/run.sh wild-battle
+```
+
+`move-anim` gets into a wild battle and keeps choosing moves, each playing
+`SSTEST_ANIM_MOVE`'s animation (Psychic, 94, by default) - for checking move
+animations with nothing in the save that knows them:
+
+```sh
+SSTEST_ANIM_MOVE=330 SSTEST_WIDESCREEN=true tools/sstest/run.sh move-anim
 ```
 
 ## Scenarios
