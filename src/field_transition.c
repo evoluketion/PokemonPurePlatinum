@@ -15,6 +15,10 @@
 #include "screen_fade.h"
 #include "sound.h"
 
+#ifdef SDK_PORT
+#include "port/sim_config_prj.h"
+#endif
+
 typedef struct EncounterEffectTaskData {
     int taskState;
     BOOL done;
@@ -29,6 +33,11 @@ static BOOL FieldTask_RunEncounterEffect(FieldTask *task)
 
     switch (data->taskState) {
     case 0:
+#ifdef SDK_PORT
+        // The effects are timed in frames across many tasks and v-blank
+        // callbacks, so run the whole transition at the DS's 30Hz logic rate.
+        SIM_Config_prj_SetForce30FpsLogic(TRUE);
+#endif
         EncounterEffect_Start(data->encEffectID, fieldSystem, &data->done);
         Sound_SetSceneAndPlayBGM(SOUND_SCENE_BATTLE, data->battleBGM, 1);
         data->taskState++;
@@ -36,6 +45,9 @@ static BOOL FieldTask_RunEncounterEffect(FieldTask *task)
 
     case 1:
         if (data->done == TRUE) {
+#ifdef SDK_PORT
+            SIM_Config_prj_SetForce30FpsLogic(FALSE);
+#endif
             Heap_Free(data);
             return TRUE;
         }

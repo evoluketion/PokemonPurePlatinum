@@ -94,6 +94,10 @@
 
 #include "res/text/bank/battle_strings.h"
 
+#ifdef SDK_PORT
+#include "port/sim_config_prj.h"
+#endif
+
 FS_EXTERN_OVERLAY(overlay10);
 FS_EXTERN_OVERLAY(overlay11);
 FS_EXTERN_OVERLAY(battle_anim);
@@ -191,6 +195,12 @@ BOOL Battle_Main(ApplicationManager *appMan, int *state)
 
     switch (*state) {
     case BATTLE_STATE_CREATE_HEAP:
+#ifdef SDK_PORT
+        // The intro - the terrain sweeping in, the battlers sliding in and the
+        // send-outs - is timed in frames across many tasks, so hold the DS's
+        // 30Hz logic rate until the first command selection starts.
+        SIM_Config_prj_SetForce30FpsLogic(TRUE);
+#endif
         Heap_Create(HEAP_ID_APPLICATION, HEAP_ID_BATTLE, 0xB0000);
 
         if (dto->battleType & BATTLE_TYPE_LINK && (dto->battleStatusMask & BATTLE_STATUS_RECORDING) == FALSE) {
@@ -256,6 +266,10 @@ BOOL Battle_Main(ApplicationManager *appMan, int *state)
     case BATTLE_STATE_MAIN:
         if (BattleMain_ExecuteBattlerCommands(appMan) == TRUE) {
             BattleMain_CopyBattleSysToDTOAndFree(appMan);
+#ifdef SDK_PORT
+            // In case the battle ended before a command was ever chosen.
+            SIM_Config_prj_SetForce30FpsLogic(FALSE);
+#endif
             // Reset so later screens aren't left with the battle's framing.
             SIM_ResetMainOnlyPlacements();
             *state = BATTLE_STATE_HANDLE_BATTLE_RESULT;
