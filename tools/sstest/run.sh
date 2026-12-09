@@ -29,6 +29,7 @@ SECONDS_TO_RUN=60
 DUMP_EVERY=60    # frames between saved frames
 SSTEST_ENV=()    # SSTEST_* variables driving the input - see the README
 CHEATS=()        # [Cheats] lines for sim_config_prj.ini, e.g. AlwaysHavePoketch=true
+FPS60="${SSTEST_60FPS:-true}"  # 60Fps in sim_config_prj.ini; false runs at the DS's 30 FPS
 source "$SSTEST/scenarios/$NAME.sh"
 [ -n "$2" ] && LAYOUT="$2"
 
@@ -45,7 +46,7 @@ fi
 
 # A fresh run folder: shared game data is linked, but everything the game
 # writes to is a copy, so the real game folder is never touched.
-RUN="$BUILD/sstest/$NAME"
+RUN="$BUILD/sstest/$NAME${SSTEST_RUN_SUFFIX}"
 rm -rf "$RUN"
 mkdir -p "$RUN/out"
 for f in "$GAME"/*; do
@@ -76,7 +77,7 @@ for setting in "ScreenLayout=$LAYOUT" "WindowWidth=0" "WindowHeight=0" "FullScre
 done
 
 {
-    printf "[General]\n60Fps=true\n60FpsSpeedFix=true\nEnableAsserts=false\nBreakDebuggerOnAssert=false\n\n[Cheats]\n"
+    printf "[General]\n60Fps=%s\n60FpsSpeedFix=true\nEnableAsserts=false\nBreakDebuggerOnAssert=false\n\n[Cheats]\n" "$FPS60"
     for cheat in "${CHEATS[@]}"; do
         printf "%s\n" "$cheat"
     done
