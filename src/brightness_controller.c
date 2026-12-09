@@ -5,6 +5,10 @@
 
 #include "constants/graphics.h"
 
+#ifdef SDK_PORT
+#include "port/sim_config_prj.h"
+#endif
+
 #define IS_SCREEN_SELECTED(screenMask, screenConst) (screenMask & screenConst)
 
 typedef struct {
@@ -148,6 +152,12 @@ void BrightnessController_ResetScreenController(u32 screenSelect)
 
 void BrightnessController_Update(void)
 {
+#ifdef SDK_PORT
+    if (SIM_Config_prj_IsSkippedLogicTick()) {
+        return;
+    }
+#endif
+
     if (controllerMain.isActive) {
         BrightnessController_StepTransition(&controllerMain);
     }
