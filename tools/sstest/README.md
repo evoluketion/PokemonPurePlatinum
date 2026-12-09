@@ -64,6 +64,14 @@ Turn the hooks off before committing, and before regenerating the libntr
 patch (`subprojects/packagefiles/libntr_patch`) from the checkout - with them
 on, they'd end up in it. `hooks.sh status` says whether they're on.
 
+To compare timings against the DS's own speed, run a scenario with
+`SSTEST_60FPS=false` (the default is `true`, with the speed fix on), and give
+it `SSTEST_RUN_SUFFIX` so the two runs land in separate folders:
+
+```sh
+SSTEST_60FPS=false SSTEST_RUN_SUFFIX=-30fps tools/sstest/run.sh battle-transition
+```
+
 ## Scenarios
 
 A scenario is a small shell file in `scenarios/` that `run.sh` sources:
