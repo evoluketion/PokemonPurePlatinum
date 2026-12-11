@@ -1031,7 +1031,15 @@ static void DrawScene(ChooseStarterApp *app)
 
     NNS_G3dGePopMtx(1);
 
+#ifdef SDK_PORT
+    // The ground's dark patch for the open briefcase's shadow sits almost on
+    // the grass, and just under the floor of the case as it opens. Z-buffer
+    // depth keeps only 15 bits per vertex, which here put the patch in front
+    // of both the grass and the case. W-buffer depth keeps them apart.
+    G3_RequestSwapBuffers(GX_SORTMODE_AUTO, GX_BUFFERMODE_W);
+#else
     G3_RequestSwapBuffers(GX_SORTMODE_AUTO, GX_BUFFERMODE_Z);
+#endif
     SpriteList_Update(app->spriteList);
 }
 
