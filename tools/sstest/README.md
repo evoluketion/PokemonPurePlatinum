@@ -45,6 +45,7 @@ variables are set:
 | `SSTEST_CLOSE_AT=frame` | Close the window at this frame, as the window manager's close button would - for testing shutdown |
 | `SSTEST_DUMP=N` | Save every Nth frame |
 | `SSTEST_DUMP_DIR=dir` | Where to save frames (default `dump`) |
+| `SSTEST_DUMP_EVERY=N` | For `run.sh`: save every Nth frame instead of the scenario's `DUMP_EVERY`, to look closer at a moment |
 
 There's one clock: frames drawn since boot, counted by the libntr hook. Saved
 frames are named by it (`f001440.png` is frame 1440), so a timing read off
