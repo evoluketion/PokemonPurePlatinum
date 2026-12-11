@@ -29,9 +29,9 @@ sheet of all of them if ImageMagick is installed, and the game's output in
 The hooks are two patches in `hooks/`, kept out of the source so they can't
 be committed by accident: `game.patch` adds scripted input to
 `src/system.c` (and a move-animation override to
-`src/battle_anim/battle_anim_system.c`), and `libntr.patch` adds frame dumping to libntr's
-`sim_main.cpp` (applied to the `subprojects/libntr` checkout, on top of the
-single-screen patch). Every hooked line is marked `SSTEST-HOOK`. A build
+`src/battle_anim/battle_anim_system.c`), and `libntr.patch` adds frame
+dumping and a scripted window close to libntr's `sim_main.cpp` (applied to
+the `subprojects/libntr` checkout, on top of the single-screen patch). Every hooked line is marked `SSTEST-HOOK`. A build
 with the hooks plays normally - they only act when these environment
 variables are set:
 
@@ -42,6 +42,7 @@ variables are set:
 | `SSTEST_KEYS="start:length:mask,..."` | Hold `mask` from frame `start` for `length` frames |
 | `SSTEST_TOUCH="every:offset:x:y[:from:to],..."` | Tap the touch screen at `x,y` periodically |
 | `SSTEST_ANIM_MOVE=id` | Play move `id`'s animation for every move used in battle (the move itself is unchanged) - see `scenarios/move-anim.sh` |
+| `SSTEST_CLOSE_AT=frame` | Close the window at this frame, as the window manager's close button would - for testing shutdown |
 | `SSTEST_DUMP=N` | Save every Nth frame |
 | `SSTEST_DUMP_DIR=dir` | Where to save frames (default `dump`) |
 
