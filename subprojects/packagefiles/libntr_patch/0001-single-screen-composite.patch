@@ -20,6 +20,21 @@ index ce31436..6a3f770 100644
      u8 vsyncInterval; /* Vertical sync interval. Set to 0 to disable vsync, 1 every vblank, 2 every second vblank etc*/
      u8 capFrameRate; /* Should the frame rate be capped to 60 fps? */
      u8 macAddr[6]; /* MAC address */
+diff --git a/include/simulator/g3_draw.h b/include/simulator/g3_draw.h
+index ad30a79..4c96838 100644
+--- a/include/simulator/g3_draw.h
++++ b/include/simulator/g3_draw.h
+@@ -32,6 +32,10 @@ void G3SIM_DrawCleanUp();
+ void G3SIM_DrawInit();
+ void G3SIM_FlushArray();
+ void G3SIM_DrawItems();
++// Deletes the cached 3D textures while the GL context is still current. Call
++// before exiting: left to static destruction, they'd be deleted after the GL
++// driver has been torn down, which crashes.
++void G3SIM_ReleaseTextures();
+ 
+ #ifdef __cplusplus
+ }
 diff --git a/include/simulator/g3_handler.h b/include/simulator/g3_handler.h
 index 5658147..e86dc69 100644
 --- a/include/simulator/g3_handler.h
@@ -178,6 +193,20 @@ index 2eb2a3e..3da0ed8 100644
  extern GXVRamTex s_SIM_GXVRamTex;
  extern GXVRamTexPltt s_SIM_GXVRamTexPltt;
  extern GXVRamBGExtPltt s_SIM_GXBgExtPltt;
+diff --git a/include/simulator/sim_g3_TextureCache.hpp b/include/simulator/sim_g3_TextureCache.hpp
+index ecf46ab..832bea7 100644
+--- a/include/simulator/sim_g3_TextureCache.hpp
++++ b/include/simulator/sim_g3_TextureCache.hpp
+@@ -16,6 +16,9 @@ class TextureCache {
+ 
+   void AddTexture(u32 textureCRC, u32 paletteCRC, std::shared_ptr<Texture> texture);
+   std::shared_ptr<Texture> GetTexture(u32 textureCRC, u32 paletteCRC);
++  // Drops every cached texture, deleting its GL texture - needs the GL
++  // context still current.
++  void Clear();
+   
+  private:
+   u64 GetCombinedCRC(u32 textureCRC, u32 paletteCRC);
 diff --git a/libraries/sim/include/gui_internal.hpp b/libraries/sim/include/gui_internal.hpp
 index 0ffc13b..60a7537 100644
 --- a/libraries/sim/include/gui_internal.hpp
@@ -272,7 +301,7 @@ index 9613af9..ace3789 100644
      fprintf(configFile, "CapFrameRate=%s\n", BoolToString(aConfig->capFrameRate));
      fprintf(configFile, "MacAddr=%02x%02x%02x%02x%02x%02x\n", aConfig->macAddr[0],
 diff --git a/libraries/sim/src/g3_draw.cpp b/libraries/sim/src/g3_draw.cpp
-index 0e5b64f..0f0fa3f 100644
+index 0e5b64f..f473ecf 100644
 --- a/libraries/sim/src/g3_draw.cpp
 +++ b/libraries/sim/src/g3_draw.cpp
 @@ -1,4 +1,5 @@
@@ -281,7 +310,19 @@ index 0e5b64f..0f0fa3f 100644
  
  #include <simulator/g3_handler.h>
  #include <simulator/assert.h>
-@@ -157,7 +158,7 @@ void G3SIM_DrawInit()
+@@ -138,6 +139,11 @@ void G3SIM_DrawArray()
+ 	return;
+ }
+ 
++void G3SIM_ReleaseTextures()
++{
++	sTextureCache.Clear();
++}
++
+ void G3SIM_DrawCleanUp()
+ {
+ 	s_G3DrawCurVertIdx = 0;
+@@ -157,7 +163,7 @@ void G3SIM_DrawInit()
  	glEnableVertexAttribArray(0);
      glEnableVertexAttribArray(1);
  	glEnableVertexAttribArray(2);
@@ -290,7 +331,7 @@ index 0e5b64f..0f0fa3f 100644
      glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(G3SIM_Vertex_t), (void*)offsetof(G3SIM_Vertex_t, s));
  	glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(G3SIM_Vertex_t), (void*)offsetof(G3SIM_Vertex_t, r));
  
-@@ -284,6 +285,7 @@ void G3SIM_FlushArray()
+@@ -284,6 +290,7 @@ void G3SIM_FlushArray()
  	// Set the polygon mode in the shader
  	GLint polygonModeLoc = glGetUniformLocation(g3shaderProgramID, "polygonMode");
  	glProgramUniform1i(g3shaderProgramID, polygonModeLoc , s_curPolygonAttr.polygonMode);
@@ -298,7 +339,7 @@ index 0e5b64f..0f0fa3f 100644
  
  	// Set the fog attributes in the shader
  	GLint useFogLoc = glGetUniformLocation(g3shaderProgramID, "useFog");
-@@ -403,6 +405,19 @@ void G3SIM_DrawItems()
+@@ -403,6 +410,19 @@ void G3SIM_DrawItems()
  		// Set the polygon mode in the shader
  		GLint polygonModeLoc = glGetUniformLocation(g3shaderProgramID, "polygonMode");
  		glProgramUniform1i(g3shaderProgramID, polygonModeLoc, item->polygonAttr.polygonMode);
@@ -318,7 +359,7 @@ index 0e5b64f..0f0fa3f 100644
  
  		glBindVertexArray(s_G3DrawVertexArray);
  		glBindBuffer(GL_ARRAY_BUFFER, s_G3DrawVertexBuffer);
-@@ -411,5 +426,13 @@ void G3SIM_DrawItems()
+@@ -411,5 +431,13 @@ void G3SIM_DrawItems()
  
  		free(item->verts);
  	}
@@ -1255,6 +1296,21 @@ index b67717b..d783795 100644
    }
  
    u16 color = 0;
+diff --git a/libraries/sim/src/sim_g3_TextureCache.cpp b/libraries/sim/src/sim_g3_TextureCache.cpp
+index de145a7..b14ee18 100644
+--- a/libraries/sim/src/sim_g3_TextureCache.cpp
++++ b/libraries/sim/src/sim_g3_TextureCache.cpp
+@@ -24,6 +24,10 @@ std::shared_ptr<Texture> TextureCache::GetTexture(u32 textureCRC, u32 paletteCRC
+     return nullptr;
+ }
+ 
++void TextureCache::Clear() {
++    mTextureMap.clear();
++}
++
+ u64 TextureCache::GetCombinedCRC(u32 textureCRC, u32 paletteCRC) {
+     return (((u64)(textureCRC)) | (((u64)paletteCRC)) << 32);
+ }
 diff --git a/libraries/sim/src/sim_gui.cpp b/libraries/sim/src/sim_gui.cpp
 index 95b3b71..acc43a0 100644
 --- a/libraries/sim/src/sim_gui.cpp
@@ -1467,7 +1523,7 @@ index 4cc4aa3..095c6de 100644
  }
 \ No newline at end of file
 diff --git a/libraries/sim/src/sim_main.cpp b/libraries/sim/src/sim_main.cpp
-index 6fc7d0e..5d5605f 100644
+index 6fc7d0e..290ef3f 100644
 --- a/libraries/sim/src/sim_main.cpp
 +++ b/libraries/sim/src/sim_main.cpp
 @@ -61,6 +61,19 @@ extern "C" int NitroSpMain(void *arg);
@@ -1960,7 +2016,15 @@ index 6fc7d0e..5d5605f 100644
        }
      }
  
-@@ -1251,7 +1529,24 @@ void *SIM_Render(void *arg) {
+@@ -1069,6 +1347,7 @@ void *SIM_Render(void *arg) {
+       if (Event.type == SDL_WINDOWEVENT) {
+         switch (Event.window.event) {
+         case SDL_WINDOWEVENT_CLOSE:
++          G3SIM_ReleaseTextures();
+           exit(0);
+           break;
+         }
+@@ -1251,7 +1530,24 @@ void *SIM_Render(void *arg) {
      SDL_GetMouseState(&x, &y);
  
      // Convert touch coordinate to DS screen coordinates
@@ -1986,7 +2050,7 @@ index 6fc7d0e..5d5605f 100644
          y >= s_TouchPanelCoords[1] && y <= s_TouchPanelCoords[3]) {
        s_tpData.x = (u16)map(x, s_TouchPanelCoords[0], s_TouchPanelCoords[2], 0,
                              SIM_NDS_SCREEN_WIDTH);
-@@ -1267,28 +1562,32 @@ void *SIM_Render(void *arg) {
+@@ -1267,28 +1563,32 @@ void *SIM_Render(void *arg) {
  
      memset(bgtex, 0,
             sizeof(u8) * 4 * SIM_NDS_SCREEN_WIDTH * SIM_NDS_SCREEN_HEIGHT * 2);
@@ -2041,7 +2105,7 @@ index 6fc7d0e..5d5605f 100644
  
      // Run HBlank Interrupt
      OS_IRQTable[OS_IE_H_BLANK - 1]();
-@@ -1311,15 +1610,46 @@ void *SIM_Render(void *arg) {
+@@ -1311,15 +1611,46 @@ void *SIM_Render(void *arg) {
  #ifdef SDK_TRACY_ENABLE
      TracyCZoneEnd(SimRenderZone);
  #endif
@@ -2095,7 +2159,7 @@ index 6fc7d0e..5d5605f 100644
          }
        }
      }
-@@ -1355,14 +1685,32 @@ void *SIM_Render(void *arg) {
+@@ -1355,14 +1686,32 @@ void *SIM_Render(void *arg) {
    glBindFramebuffer(GL_FRAMEBUFFER, g3FrameBuffer);
    glBindRenderbuffer(GL_RENDERBUFFER, g3RenderBufferId);
  
