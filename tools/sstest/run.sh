@@ -33,6 +33,7 @@ FPS60="${SSTEST_60FPS:-true}"  # 60Fps in sim_config_prj.ini; false runs at the 
 WIDESCREEN="${SSTEST_WIDESCREEN:-false}"  # Widescreen in sim_config.ini: 16:9 under main_only
 source "$SSTEST/scenarios/$NAME.sh"
 [ -n "$2" ] && LAYOUT="$2"
+DUMP_EVERY="${SSTEST_DUMP_EVERY:-$DUMP_EVERY}"  # override to look closer at a moment
 
 if ! grep -q "SSTEST_DUMP" "$BUILD/main" 2>/dev/null; then
     echo "build_linux/main wasn't built with the test hooks."
